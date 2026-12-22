@@ -1,0 +1,7 @@
+#EventID|Time|Latitude|Longitude|Depth/Km|Author|Catalog|Contributor|ContributorID|MagType|Magnitude|MagAuthor|EventLocationName|EventType
+101|2024-01-05T10:00:00.500000|38.19|15.55|10.0|TEST||||ML|2.5|--|Messina|earthquake
+102|2024-01-31T23:59:59|38.25|15.60|80.0|TEST||||ML|3.1|--|Messina Strait|earthquake
+103|2024-03-01T00:00:00|37.75|14.99|-0.5|TEST||||Mw|4.8|--|Etna "summit"|earthquake
+104|2024-03-02T12:00:00|39.27|13.55|481.0|TEST||||Mw|5.8|--||earthquake
+105|2024-03-03T12:00:00|37.00|15.00|0.0|TEST||||ML|2.1|--|Quarry|quarry blast
+106|2024-03-04T12:00:00|37.00|15.00||TEST||||ML|2.1|--|No depth|earthquake
