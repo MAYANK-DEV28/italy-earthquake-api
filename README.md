@@ -36,6 +36,7 @@ Then open **http://localhost:8000/docs** for interactive documentation. Run the 
 | `GET /earthquakes/nearby` | Earthquakes within a radius of a point, strongest first |
 | `GET /stats/summary` | Totals, largest magnitude, deepest event |
 | `GET /stats/monthly?year=2012` | Count and largest magnitude per month |
+| `GET /stats/by-region` | Etna, Messina Strait and Aeolian Islands compared, for any period |
 | `GET /stats/gutenberg-richter` | Gutenberg–Richter *b*-value for any period |
 | `GET /health` | Whether the API can reach the database |
 
@@ -51,6 +52,16 @@ curl "http://localhost:8000/earthquakes/nearby?lat=38.19&lon=15.55&radius_km=25&
 ```
 
 (`distance_km` is shortened here.)
+
+**Example:** three areas compared, `GET /stats/by-region?end=2024-12-31`
+
+| Region | Circle | Earthquakes | Largest | Median depth | Deeper than 70 km |
+|---|---|---|---|---|---|
+| Etna | 25 km | 2,523 | 4.9 | 12.3 km | 1 |
+| Aeolian Islands | 35 km | 1,184 | 4.7 | 117.2 km | 675 |
+| Messina Strait | 25 km | 419 | 4.5 | 65.4 km | 191 |
+
+Etna is busy but shallow. More than half of the Aeolian earthquakes are deeper than 70 km. The circles have different sizes, so compare the counts with care.
 
 ## Design decisions
 
@@ -68,6 +79,7 @@ For 2005–2024 the API returns the same numbers as the separate pandas analysis
 |---|---|---|
 | Earthquakes | 15,232 | 15,232 |
 | Events used for the *b*-value | 10,662 | 10,662 |
+| Etna / Aeolian Islands / Messina Strait | 2,523 / 1,184 / 419 | 2,523 / 1,184 / 419 |
 | *b*-value | 0.989 ± 0.010 | 0.99 ± 0.01 |
 
 ## Tests
