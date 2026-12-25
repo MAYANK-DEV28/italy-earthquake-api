@@ -31,6 +31,15 @@ REGIONS = [
 ]
 
 
+def distance_sql(lat: str, lon: str) -> str:
+    """SQL for the great-circle (haversine) distance in km from an earthquake to a point.
+
+    The arguments are fixed SQL expressions from this file, such as a parameter placeholder, never user input.
+    """
+    return (f"2 * 6371 * ASIN(SQRT(LEAST(1, POWER(SIN(RADIANS(lat - {lat}) / 2), 2) "
+            f"+ COS(RADIANS({lat})) * COS(RADIANS(lat)) * POWER(SIN(RADIANS(lon - {lon}) / 2), 2))))")
+
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     """Open the connection pool at startup and close it at shutdown."""
@@ -115,10 +124,7 @@ def nearby_earthquakes(
         f"""
         SELECT * FROM (
             SELECT {COLUMNS},
-                   2 * 6371 * ASIN(SQRT(LEAST(1,
-                       POWER(SIN(RADIANS(lat - %(lat)s) / 2), 2)
-                       + COS(RADIANS(%(lat)s)) * COS(RADIANS(lat)) * POWER(SIN(RADIANS(lon - %(lon)s) / 2), 2)
-                   ))) AS distance_km
+                   {distance_sql("%(lat)s", "%(lon)s")} AS distance_km
             FROM earthquakes
             WHERE lat BETWEEN %(lat)s - %(dlat)s AND %(lat)s + %(dlat)s
               AND lon BETWEEN %(lon)s - %(dlon)s AND %(lon)s + %(dlon)s
@@ -179,7 +185,7 @@ def by_region(
     """
     names, lats, lons, radii = zip(*REGIONS)
     return conn.execute(
-        """
+        f"""
         SELECT r.region, r.center_lat, r.center_lon, r.radius_km,
                COUNT(e.event_id) AS earthquakes, MAX(e.mag) AS max_mag,
                ROUND((PERCENTILE_CONT(0.5) WITHIN GROUP (ORDER BY e.depth_km))::numeric, 1) AS median_depth_km,
@@ -187,11 +193,7 @@ def by_region(
         FROM UNNEST(%(names)s::text[], %(lats)s::float8[], %(lons)s::float8[], %(radii)s::float8[])
              AS r(region, center_lat, center_lon, radius_km)
         LEFT JOIN earthquakes e
-            ON 2 * 6371 * ASIN(SQRT(LEAST(1,
-                   POWER(SIN(RADIANS(e.lat - r.center_lat) / 2), 2)
-                   + COS(RADIANS(r.center_lat)) * COS(RADIANS(e.lat))
-                     * POWER(SIN(RADIANS(e.lon - r.center_lon) / 2), 2)
-               ))) <= r.radius_km
+            ON {distance_sql("r.center_lat", "r.center_lon")} <= r.radius_km
            AND (%(start)s::date IS NULL OR e.occurred_at >= %(start)s::date)
            AND (%(end)s::date IS NULL OR e.occurred_at < %(end)s::date + 1)
         GROUP BY r.region, r.center_lat, r.center_lon, r.radius_km
