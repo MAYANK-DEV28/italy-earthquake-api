@@ -31,7 +31,7 @@ Then open **http://localhost:8000/docs** for interactive documentation. Run the 
 
 | Endpoint | Returns |
 |---|---|
-| `GET /earthquakes` | Earthquakes filtered by date, magnitude and depth, with sorting and pagination |
+| `GET /earthquakes` | Earthquakes filtered by date, magnitude, depth and region (`etna`, `messina-strait`, `aeolian-islands`), with sorting and pagination |
 | `GET /earthquakes/{event_id}` | One earthquake |
 | `GET /earthquakes/nearby` | Earthquakes within a radius of a point, strongest first |
 | `GET /stats/summary` | Totals, largest magnitude, deepest event |

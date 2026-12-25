@@ -29,6 +29,7 @@ REGIONS = [
     ("Messina Strait", 38.20, 15.60, 25),
     ("Aeolian Islands", 38.55, 14.95, 35),
 ]
+REGION_CIRCLES = {name.lower().replace(" ", "-"): circle for name, *circle in REGIONS}
 
 
 def distance_sql(lat: str, lon: str) -> str:
@@ -80,6 +81,8 @@ def list_earthquakes(
     max_mag: Optional[float] = Query(None, ge=0, le=10),
     min_depth: Optional[float] = Query(None, ge=-10, le=1000, description="km"),
     max_depth: Optional[float] = Query(None, ge=-10, le=1000, description="km"),
+    region: Optional[Literal["etna", "messina-strait", "aeolian-islands"]] = Query(
+        None, description="Only one area, the same circles as /stats/by-region"),
     sort: Literal["newest", "oldest", "strongest", "deepest"] = "newest",
     limit: int = Query(50, ge=1, le=500),
     offset: int = Query(0, ge=0, le=1_000_000),
@@ -93,10 +96,13 @@ def list_earthquakes(
         "mag <= %(max_mag)s": max_mag,
         "depth_km >= %(min_depth)s": min_depth,
         "depth_km <= %(max_depth)s": max_depth,
+        distance_sql("%(region_lat)s", "%(region_lon)s") + " <= %(region_radius)s": region,
     }
     where = " AND ".join(sql for sql, value in filters.items() if value is not None) or "TRUE"
     params = {"start": start, "end": end, "min_mag": min_mag, "max_mag": max_mag,
               "min_depth": min_depth, "max_depth": max_depth, "limit": limit, "offset": offset}
+    if region:
+        params["region_lat"], params["region_lon"], params["region_radius"] = REGION_CIRCLES[region]
     total = conn.execute(f"SELECT COUNT(*) AS n FROM earthquakes WHERE {where}", params).fetchone()["n"]
     items = conn.execute(
         f"SELECT {COLUMNS} FROM earthquakes WHERE {where} "
