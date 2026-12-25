@@ -23,6 +23,10 @@ def test_health(client):
     ("?max_depth=0", [103]),
     ("?start=2024-01-31&end=2024-01-31", [102]),  # the last day is included, the next midnight is not
     ("?end=2024-02-29", [102, 101]),
+    ("?region=etna", [103]),
+    ("?region=messina-strait", [102, 101]),
+    ("?region=messina-strait&min_mag=3", [102]),  # combines with the other filters
+    ("?region=aeolian-islands", []),
 ])
 def test_filters_and_sorting(client, query, expected):
     assert ids(client.get(f"/earthquakes{query}")) == expected
@@ -39,6 +43,7 @@ def test_pagination_reports_the_full_total(client):
     "/earthquakes?offset=-1", "/earthquakes?start=2024-13-01", "/earthquakes?sort=mag;DROP TABLE earthquakes",
     "/earthquakes/nearby?lat=38", "/earthquakes/nearby?lat=91&lon=15", "/earthquakes/99999999999999999999",
     "/stats/monthly", "/stats/gutenberg-richter", "/stats/by-region?start=yesterday",
+    "/earthquakes?region=rome",
 ])
 def test_invalid_requests_are_rejected(client, path):
     assert client.get(path).status_code == 422
@@ -89,6 +94,12 @@ def test_by_region_puts_the_busiest_first_and_filters_dates(client):
     assert [r["region"] for r in client.get("/stats/by-region").json()] == ["Messina Strait", "Etna", "Aeolian Islands"]
     body = client.get("/stats/by-region?start=2024-01-31&end=2024-01-31").json()
     assert [r["earthquakes"] for r in body] == [1, 0, 0]  # the last day is included
+
+
+def test_region_filter_agrees_with_region_statistics(client):
+    for row in client.get("/stats/by-region").json():
+        slug = row["region"].lower().replace(" ", "-")
+        assert client.get(f"/earthquakes?region={slug}").json()["total"] == row["earthquakes"]
 
 
 def test_b_value_recovers_a_known_answer(client, db):
