@@ -11,7 +11,8 @@ from psycopg.rows import dict_row
 from psycopg_pool import ConnectionPool
 
 from app.database import database_url, init_schema
-from app.schemas import (Earthquake, EarthquakePage, GutenbergRichter, MonthlyCount, NearbyEarthquake, Summary)
+from app.schemas import (Earthquake, EarthquakePage, GutenbergRichter, MonthlyCount, NearbyEarthquake, RegionStats,
+                         Summary)
 
 COLUMNS = "event_id, occurred_at, lat, lon, depth_km, mag, mag_type, location"
 # Only these fixed strings can reach ORDER BY; user input never becomes part of the SQL text.
@@ -22,6 +23,12 @@ SORTS = {
     "deepest": "depth_km DESC, event_id DESC",
 }
 MIN_EVENTS_FOR_B_VALUE = 50
+# The same circles as in the Italy Earthquake Analysis notebook: (name, latitude, longitude, radius in km).
+REGIONS = [
+    ("Etna", 37.75, 14.99, 25),
+    ("Messina Strait", 38.20, 15.60, 25),
+    ("Aeolian Islands", 38.55, 14.95, 35),
+]
 
 
 @asynccontextmanager
@@ -158,6 +165,40 @@ def monthly(year: int = Query(..., ge=2005, le=2100),
         LEFT JOIN earthquakes e ON e.occurred_at >= m AND e.occurred_at < m + INTERVAL '1 month'
         GROUP BY m ORDER BY m
         """, {"year": year}).fetchall()
+
+
+@app.get("/stats/by-region", response_model=List[RegionStats], tags=["statistics"])
+def by_region(
+    start: Optional[date] = Query(None, description="First day, UTC (YYYY-MM-DD)"),
+    end: Optional[date] = Query(None, description="Last day, UTC, included"),
+    conn: psycopg.Connection = Depends(get_conn),
+) -> list:
+    """Compare Etna, the Messina Strait and the Aeolian Islands, busiest first.
+
+    Each region is a circle around a center point. A region without earthquakes is returned with a count of 0.
+    """
+    names, lats, lons, radii = zip(*REGIONS)
+    return conn.execute(
+        """
+        SELECT r.region, r.center_lat, r.center_lon, r.radius_km,
+               COUNT(e.event_id) AS earthquakes, MAX(e.mag) AS max_mag,
+               ROUND((PERCENTILE_CONT(0.5) WITHIN GROUP (ORDER BY e.depth_km))::numeric, 1) AS median_depth_km,
+               COUNT(*) FILTER (WHERE e.depth_km > 70) AS deeper_than_70km
+        FROM UNNEST(%(names)s::text[], %(lats)s::float8[], %(lons)s::float8[], %(radii)s::float8[])
+             AS r(region, center_lat, center_lon, radius_km)
+        LEFT JOIN earthquakes e
+            ON 2 * 6371 * ASIN(SQRT(LEAST(1,
+                   POWER(SIN(RADIANS(e.lat - r.center_lat) / 2), 2)
+                   + COS(RADIANS(r.center_lat)) * COS(RADIANS(e.lat))
+                     * POWER(SIN(RADIANS(e.lon - r.center_lon) / 2), 2)
+               ))) <= r.radius_km
+           AND (%(start)s::date IS NULL OR e.occurred_at >= %(start)s::date)
+           AND (%(end)s::date IS NULL OR e.occurred_at < %(end)s::date + 1)
+        GROUP BY r.region, r.center_lat, r.center_lon, r.radius_km
+        ORDER BY earthquakes DESC, r.region
+        """,
+        {"names": list(names), "lats": list(lats), "lons": list(lons), "radii": list(radii), "start": start, "end": end},
+    ).fetchall()
 
 
 @app.get("/stats/gutenberg-richter", response_model=GutenbergRichter, tags=["statistics"])

@@ -44,6 +44,17 @@ class MonthlyCount(BaseModel):
     max_mag: Optional[float]
 
 
+class RegionStats(BaseModel):
+    region: str
+    center_lat: float
+    center_lon: float
+    radius_km: float
+    earthquakes: int
+    max_mag: Optional[float]
+    median_depth_km: Optional[float]
+    deeper_than_70km: int
+
+
 class GutenbergRichter(BaseModel):
     completeness_magnitude: float
     b_value: float
