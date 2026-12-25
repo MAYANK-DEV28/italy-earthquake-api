@@ -38,7 +38,7 @@ def test_pagination_reports_the_full_total(client):
     "/earthquakes?min_mag=abc", "/earthquakes?min_mag=nan", "/earthquakes?limit=0", "/earthquakes?limit=501",
     "/earthquakes?offset=-1", "/earthquakes?start=2024-13-01", "/earthquakes?sort=mag;DROP TABLE earthquakes",
     "/earthquakes/nearby?lat=38", "/earthquakes/nearby?lat=91&lon=15", "/earthquakes/99999999999999999999",
-    "/stats/monthly", "/stats/gutenberg-richter",
+    "/stats/monthly", "/stats/gutenberg-richter", "/stats/by-region?start=yesterday",
 ])
 def test_invalid_requests_are_rejected(client, path):
     assert client.get(path).status_code == 422
@@ -74,6 +74,21 @@ def test_monthly_includes_empty_months(client):
     body = client.get("/stats/monthly?year=2024").json()
     assert [m["earthquakes"] for m in body] == [2, 0, 2] + [0] * 9
     assert body[0]["month"] == "2024-01-01" and body[1]["max_mag"] is None
+
+
+def test_by_region(client):
+    body = {r["region"]: r for r in client.get("/stats/by-region").json()}
+    assert {name: r["earthquakes"] for name, r in body.items()} == {
+        "Messina Strait": 2, "Etna": 1, "Aeolian Islands": 0}  # event 104 is outside every circle
+    messina = body["Messina Strait"]
+    assert (messina["max_mag"], messina["median_depth_km"], messina["deeper_than_70km"]) == (3.1, 45.0, 1)
+    assert body["Aeolian Islands"]["max_mag"] is None and body["Aeolian Islands"]["deeper_than_70km"] == 0
+
+
+def test_by_region_puts_the_busiest_first_and_filters_dates(client):
+    assert [r["region"] for r in client.get("/stats/by-region").json()] == ["Messina Strait", "Etna", "Aeolian Islands"]
+    body = client.get("/stats/by-region?start=2024-01-31&end=2024-01-31").json()
+    assert [r["earthquakes"] for r in body] == [1, 0, 0]  # the last day is included
 
 
 def test_b_value_recovers_a_known_answer(client, db):
